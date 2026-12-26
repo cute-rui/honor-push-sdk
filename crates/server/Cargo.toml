@@ -1,0 +1,25 @@
+[package]
+name = "honor-push-server"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "honor-push-server"
+path = "src/main.rs"
+
+[dependencies]
+honor-push-sdk = { path = "../sdk" }
+axum = "0.8"
+rand = "0.9"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+subtle = "2"
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

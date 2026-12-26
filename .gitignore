@@ -1,0 +1,14 @@
+/target/
+**/build/
+**/.gradle/
+**/.kotlin/
+.idea/
+*.iml
+local.properties
+*.jks
+*.keystore
+.env
+.env.*
+*.sqlite*
+*.db*
+.DS_Store
