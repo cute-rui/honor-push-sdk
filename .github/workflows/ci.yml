@@ -28,3 +28,31 @@ jobs:
           name: server-linux-x86_64
           path: target/release/honor-push-server
           if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test client and package AAR and sample APK
+        run: ./gradlew :client:testDebugUnitTest :client:assembleRelease :sample:assembleDebug --stacktrace
+      - name: Verify official Honor Push AAR
+        run: |
+          aar=$(find ~/.gradle/caches/modules-2/files-2.1/com.hihonor.mcs/push/10.0.31.302 -name 'push-10.0.31.302.aar' -print -quit)
+          echo "f4d647f983525da6f0afb51a8a8370bc2caa4e1ba44e20d0febf9b2355b5d839  $aar" | sha256sum -c
+      - run: ./gradlew :client:lintRelease :sample:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-client
+          path: |
+            android/client/build/outputs/aar/client-release.aar
+            android/sample/build/outputs/apk/debug/sample-debug.apk
+          if-no-files-found: error

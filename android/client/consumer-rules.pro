@@ -1,0 +1,3 @@
+-keepattributes *Annotation*,Signature,Exceptions,InnerClasses,EnclosingMethod
+-keep class com.hihonor.push.** { *; }
+-keep class io.github.cuterui.honorpush.PushService { *; }
