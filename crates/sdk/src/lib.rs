@@ -73,12 +73,17 @@ pub enum Error {
     #[error("gateway transport error")]
     Transport(#[from] reqwest::Error),
     #[error("gateway HTTP {status}: {problem:?}")]
-    Rejected { status: StatusCode, problem: Problem },
+    Rejected {
+        status: StatusCode,
+        problem: Problem,
+    },
 }
 
 pub fn valid_device_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
-        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 impl Client {
@@ -116,7 +121,9 @@ impl Client {
 
     pub async fn send(&self, id: &str, message: Message) -> Result<Receipt, Error> {
         self.check_id(id)?;
-        let req = self.request(Method::POST, &format!("/v1/devices/{id}/messages")).json(&message);
+        let req = self
+            .request(Method::POST, &format!("/v1/devices/{id}/messages"))
+            .json(&message);
         self.json(req).await
     }
 
@@ -163,7 +170,12 @@ mod tests {
     #[test]
     fn validates_configuration_and_path_segments() {
         let key = "a".repeat(32);
-        for bad in ["http://public.example", "https://a:b@gateway", "file:///tmp", "https://gateway/?a"] {
+        for bad in [
+            "http://public.example",
+            "https://a:b@gateway",
+            "file:///tmp",
+            "https://gateway/?a",
+        ] {
             assert!(Client::new(bad, &key).is_err());
         }
         assert!(Client::new("https://gateway.example", "short").is_err());

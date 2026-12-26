@@ -21,11 +21,19 @@ struct App {
     admin: [u8; 32],
 }
 
+#[derive(Debug)]
 struct Failure(StatusCode, &'static str, Option<i64>);
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        (self.0, Json(Problem { error: self.1.into(), honor_code: self.2 })).into_response()
+        (
+            self.0,
+            Json(Problem {
+                error: self.1.into(),
+                honor_code: self.2,
+            }),
+        )
+            .into_response()
     }
 }
 
@@ -48,7 +56,8 @@ fn hash(value: &str) -> [u8; 32] {
 }
 
 fn bearer(headers: &HeaderMap) -> Result<[u8; 32], Failure> {
-    let value = headers.get(AUTHORIZATION)
+    let value = headers
+        .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .filter(|s| !s.is_empty())
@@ -86,11 +95,16 @@ async fn provision(
     if !valid_device_id(&device_id) {
         return Err(invalid());
     }
-    let credential: String = rand::distr::SampleString::sample_string(
-        &rand::distr::Alphanumeric, &mut rand::rng(), 48,
-    );
+    let credential: String =
+        rand::distr::SampleString::sample_string(&rand::distr::Alphanumeric, &mut rand::rng(), 48);
     app.devices.provision(&device_id, hash(&credential)).await?;
-    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(Device { device_id, credential })))
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(Device {
+            device_id,
+            credential,
+        }),
+    ))
 }
 
 async fn register(
@@ -106,7 +120,10 @@ async fn register(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn unregister(State(app): State<Arc<App>>, headers: HeaderMap) -> Result<StatusCode, Failure> {
+async fn unregister(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+) -> Result<StatusCode, Failure> {
     app.devices.unregister(bearer(&headers)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -138,27 +155,41 @@ async fn send(
 }
 
 fn required(name: &str) -> String {
-    env::var(name).ok().filter(|v| !v.trim().is_empty())
+    env::var(name)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| panic!("missing {name}"))
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key = required("PUSH_API_KEY");
-    assert!(key.len() >= 32 && key.bytes().all(|b| b.is_ascii_graphic()), "invalid PUSH_API_KEY");
+    assert!(
+        key.len() >= 32 && key.bytes().all(|b| b.is_ascii_graphic()),
+        "invalid PUSH_API_KEY"
+    );
     let id = required("HONOR_APP_ID");
-    assert!(id.bytes().all(|b| b.is_ascii_digit()), "invalid HONOR_APP_ID");
+    assert!(
+        id.bytes().all(|b| b.is_ascii_digit()),
+        "invalid HONOR_APP_ID"
+    );
     let app = App {
         admin: hash(&key),
         devices: Store::open(&env::var("PUSH_DB").unwrap_or_else(|_| "push.sqlite".into())).await?,
-        honor: Honor::new(&id, required("HONOR_CLIENT_ID"), required("HONOR_CLIENT_SECRET"))?,
+        honor: Honor::new(
+            &id,
+            required("HONOR_CLIENT_ID"),
+            required("HONOR_CLIENT_SECRET"),
+        )?,
     };
     let bind = env::var("PUSH_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     eprintln!("honor-push-server listening on {}", listener.local_addr()?);
-    axum::serve(listener, app.router()).with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    }).await?;
+    axum::serve(listener, app.router())
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
     Ok(())
 }
 

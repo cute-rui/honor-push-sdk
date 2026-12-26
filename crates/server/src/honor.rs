@@ -55,7 +55,9 @@ fn network(error: reqwest::Error) -> Failure {
 
 fn payload(token: &str, message: Message) -> Result<Vec<u8>, Failure> {
     let value = match message {
-        Message::Notification { title, body } if !title.trim().is_empty() && !body.trim().is_empty() => {
+        Message::Notification { title, body }
+            if !title.trim().is_empty() && !body.trim().is_empty() =>
+        {
             json!({"android":{"notification":{"title":title, "body":body, "clickAction":{"type":3}}}, "token":[token]})
         }
         Message::Data { data } if !data.trim().is_empty() => json!({"data":data, "token":[token]}),
@@ -63,7 +65,11 @@ fn payload(token: &str, message: Message) -> Result<Vec<u8>, Failure> {
     };
     let bytes = serde_json::to_vec(&value).map_err(|_| invalid())?;
     if bytes.len() > 4096 {
-        return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, "message_too_large", None));
+        return Err(Failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "message_too_large",
+            None,
+        ));
     }
     Ok(bytes)
 }
@@ -102,13 +108,17 @@ impl Honor {
         }
         *cache = None;
         let start = Instant::now();
-        let response = self.client.post(&self.auth_url)
+        let response = self
+            .client
+            .post(&self.auth_url)
             .form(&[
                 ("grant_type", "client_credentials"),
                 ("client_id", &self.client_id),
                 ("client_secret", &self.secret),
             ])
-            .send().await.map_err(network)?;
+            .send()
+            .await
+            .map_err(network)?;
         if !response.status().is_success() {
             return Err(Failure(StatusCode::BAD_GATEWAY, "honor_auth", None));
         }
@@ -118,7 +128,10 @@ impl Honor {
         }
         let margin = 60.min(auth.expires_in / 5);
         let ttl = Duration::from_secs((auth.expires_in - margin).min(86400));
-        *cache = Some(Cached { value: auth.access_token.clone(), deadline: start + ttl });
+        *cache = Some(Cached {
+            value: auth.access_token.clone(),
+            deadline: start + ttl,
+        });
         Ok(auth.access_token)
     }
 
@@ -126,19 +139,27 @@ impl Honor {
         let body = payload(token, message)?;
         let mut access = self.access(None).await?;
         for attempt in 0..2 {
-            let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)
-                .map_err(|_| upstream(None))?.as_millis();
-            let res = self.client.post(&self.push_url)
+            let timestamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| upstream(None))?
+                .as_millis();
+            let res = self
+                .client
+                .post(&self.push_url)
                 .bearer_auth(&access)
                 .header("timestamp", timestamp.to_string())
                 .header("content-type", "application/json; charset=UTF-8")
                 .body(body.clone())
-                .send().await.map_err(network)?;
+                .send()
+                .await
+                .map_err(network)?;
             let status = res.status();
             let reply = res.json::<Reply>().await;
             // Retry only an explicit auth rejection. Retrying a timeout can duplicate a push.
-            if attempt == 0 && (matches!(status.as_u16(), 401 | 403)
-                || status.is_success() && matches!(&reply, Ok(r) if r.code == 403)) {
+            if attempt == 0
+                && (matches!(status.as_u16(), 401 | 403)
+                    || status.is_success() && matches!(&reply, Ok(r) if r.code == 403))
+            {
                 access = self.access(Some(&access)).await?;
                 continue;
             }
@@ -151,11 +172,15 @@ impl Honor {
             if data.expire_tokens.iter().flatten().any(|t| t == token) {
                 return Err(Failure(StatusCode::GONE, "token_expired", code));
             }
-            if reply.code != 200 || data.send_result != Some(true)
-                || data.fail_tokens.is_some_and(|tokens| !tokens.is_empty()) {
+            if reply.code != 200
+                || data.send_result != Some(true)
+                || data.fail_tokens.is_some_and(|tokens| !tokens.is_empty())
+            {
                 return Err(upstream(code));
             }
-            return Ok(Receipt { request_id: data.request_id });
+            return Ok(Receipt {
+                request_id: data.request_id,
+            });
         }
         Err(upstream(None))
     }
