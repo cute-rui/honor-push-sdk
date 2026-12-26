@@ -1,0 +1,51 @@
+name: Honor live acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      send_one_notification:
+        description: '确认向 Secrets 指定的测试设备发送一条真实通知（可能占用配额）'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  accept:
+    if: github.ref == 'refs/heads/main' && inputs.send_one_notification
+    runs-on: ubuntu-latest
+    environment: honor-live
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          cargo build --release --locked -p honor-push-server
+          cargo build --release --locked -p honor-push-sdk --example push
+      - name: Send once via a temporary local gateway
+        env:
+          HONOR_APP_ID: ${{ secrets.HONOR_APP_ID }}
+          HONOR_CLIENT_ID: ${{ secrets.HONOR_CLIENT_ID }}
+          HONOR_CLIENT_SECRET: ${{ secrets.HONOR_CLIENT_SECRET }}
+          HONOR_PUSH_TOKEN: ${{ secrets.HONOR_PUSH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HONOR_APP_ID:?}" "${HONOR_CLIENT_ID:?}" "${HONOR_CLIENT_SECRET:?}" "${HONOR_PUSH_TOKEN:?}"
+          umask 077
+          export PUSH_DB="$RUNNER_TEMP/live.sqlite"
+          export PUSH_ORIGIN=http://127.0.0.1:8080
+          PUSH_API_KEY="$(openssl rand -hex 32)"
+          export PUSH_API_KEY
+          target/release/honor-push-server &
+          pid=$!
+          trap 'kill "$pid" || true; rm -f "$PUSH_DB" "$PUSH_DB"-*' EXIT
+          curl -fsS --retry 6 --retry-connrefused "$PUSH_ORIGIN/healthz"
+          credential="$(target/release/examples/push provision ci-phone)"
+          jq -nc '{token: env.HONOR_PUSH_TOKEN}' | curl -fsS -o /dev/null -X PUT \
+            -H "Authorization: Bearer $credential" -H 'Content-Type: application/json' \
+            --data-binary @- "$PUSH_ORIGIN/v1/device"
+          target/release/examples/push notify ci-phone '荣耀推送验证' '这是手动触发的单设备验证通知。' >/dev/null
+          echo "荣耀已受理本次请求，手机送达状态未知。"

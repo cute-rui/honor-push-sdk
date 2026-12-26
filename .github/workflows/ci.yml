@@ -48,11 +48,20 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Test client and package AAR and sample APK
+        env:
+          ORG_GRADLE_PROJECT_samplePackage: ${{ vars.SAMPLE_PACKAGE || 'io.github.cuterui.sample' }}
+          ORG_GRADLE_PROJECT_honorAppId: ${{ vars.SAMPLE_HONOR_APP_ID || '000000000' }}
         run: ./gradlew :client:testDebugUnitTest :client:assembleRelease :sample:assembleDebug --stacktrace
       - name: Verify official Honor Push AAR
         run: |
           aar=$(find ~/.gradle/caches/modules-2/files-2.1/com.hihonor.mcs/push/10.0.31.302 -name 'push-10.0.31.302.aar' -print -quit)
           echo "f4d647f983525da6f0afb51a8a8370bc2caa4e1ba44e20d0febf9b2355b5d839  $aar" | sha256sum -c
+      - name: Verify the packaged app manifest
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print sample/build/outputs/apk/debug/sample-debug.apk > "$RUNNER_TEMP/manifest.xml"
+          grep -Fq "io.github.cuterui.honorpush.PushService" "$RUNNER_TEMP/manifest.xml"
+          grep -Fq "com.hihonor.push.app_id" "$RUNNER_TEMP/manifest.xml"
+          grep -Fq "com.hihonor.push.action.MESSAGING_EVENT" "$RUNNER_TEMP/manifest.xml"
       - run: ./gradlew :client:lintRelease :sample:lintDebug
       - uses: actions/upload-artifact@v6
         with:
