@@ -46,7 +46,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Test client and package AAR and sample APK
         env:
           ORG_GRADLE_PROJECT_samplePackage: ${{ vars.SAMPLE_PACKAGE || 'io.github.cuterui.sample' }}
@@ -81,8 +81,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/download-artifact@v5
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/download-artifact@v7
         with:
           name: server-linux-x86_64
           path: bin
@@ -103,4 +103,7 @@ jobs:
           export DEVICE_CREDENTIAL
           cd android
           ./gradlew :client:testReleaseUnitTest --rerun-tasks
+          report=client/build/test-results/testReleaseUnitTest/TEST-io.github.cuterui.honorpush.GatewayContractTest.xml
+          grep -Fq "provisionedDeviceCanRotateThenInvalidateItsCredential" "$report"
+          grep -Fq 'skipped="0"' "$report"
           ../bin/examples/push revoke contract-device
