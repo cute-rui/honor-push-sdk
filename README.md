@@ -27,19 +27,41 @@
 | 产物 | 内容 |
 | --- | --- |
 | `server-linux-x86_64` | Linux x86-64 服务 `honor-push-server` 和业务 SDK 命令行示例 `examples/push` |
+| `honor-push-server-linux-amd64`、`honor-push-server-linux-arm64` | 对应架构的 Docker 镜像归档、SHA-256 校验文件和 Compose 配置 |
 | `rust-sdk` | Cargo 生成的 `.crate` 源码包 |
 | `android-client` | `client-release.aar` 和 `sample-debug.apk` |
 
-在受信任的 Linux 主机上解压服务。通过部署系统注入环境变量，将数据库目录限制为仅服务账号可读写。
+### 网关配置
+
+通过部署系统注入环境变量，将数据库目录限制为仅服务账号可读写。容器与可执行文件均需要前四个值。
 
 | 环境变量 | 取值 |
 | --- | --- |
 | `HONOR_APP_ID` | 荣耀应用 ID，数字字符串 |
 | `HONOR_CLIENT_ID`、`HONOR_CLIENT_SECRET` | 对应该应用的推送鉴权凭据 |
 | `PUSH_API_KEY` | 网关和业务后端共享的高熵随机密钥，至少 32 个可见 ASCII 字符，不含空格 |
-| `PUSH_BIND` | 默认 `127.0.0.1:8080` |
-| `PUSH_DB` | SQLite 文件路径，默认 `push.sqlite`。使用持久化目录 |
+| `PUSH_BIND` | 直接运行默认 `127.0.0.1:8080`，容器内默认 `0.0.0.0:8080` |
+| `PUSH_DB` | SQLite 文件路径，直接运行默认 `push.sqlite`，容器内默认 `/data/push.sqlite` |
 | `PUSH_ORIGIN` | 仅命令行示例读取，默认 `http://127.0.0.1:8080` |
+
+### 使用最小容器镜像
+
+下载匹配主机架构的镜像产物并解压 GitHub 提供的 ZIP。把 `HONOR_APP_ID`、`HONOR_CLIENT_ID`、`HONOR_CLIENT_SECRET` 和 `PUSH_API_KEY` 注入部署环境，或放在同目录、权限为 `0600` 的 `.env` 中。以 AMD64 为例，ARM64 主机将文件名中的 `amd64` 改为 `arm64`。
+
+```sh
+docker load -i honor-push-server-linux-amd64.tar.gz
+docker compose up -d --no-build --pull never
+```
+
+[Compose](compose.yaml) 只在宿主机的 `127.0.0.1:8080` 发布端口，可通过 `PUSH_PORT` 调整宿主端口。网关以 `65532:65532` 运行，根文件系统只读，SQLite 使用 `push-data` 命名卷。升级时在相同目录载入新镜像并重新执行上面的启动命令。保留数据卷，避免使用 `docker compose down -v`。改用宿主目录挂载时，需允许 UID 65532 写入该目录。
+
+[Dockerfile](Dockerfile) 在构建阶段使用 musl 静态链接 Rust 服务和 SQLite，运行阶段默认使用 [Chainguard Static](https://images.chainguard.dev/directory/image/static/overview)。可通过 Actions 仓库变量 `PUSH_RUNTIME_IMAGE` 指定 runner 能读取的其他兼容静态基础镜像，支持使用 `@sha256` 固定版本。公开 CI 的日志和产物中会显示基础镜像名，请勿在地址中填写凭据。
+
+CI 分别在两种原生架构上检查静态链接、容器权限和文件内容，启动网关，验证设备鉴权和容器重建后的数据持久化，并导出和重新加载镜像以核对镜像 ID。
+
+### 直接运行 Linux 可执行文件
+
+在受信任的 Linux x86-64 主机上解压 `server-linux-x86_64`。
 
 ```sh
 umask 077

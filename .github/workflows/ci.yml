@@ -130,11 +130,15 @@ jobs:
           persist-credentials: false
       - name: Build static server and minimal runtime
         run: |
-          docker build --pull --build-arg "RUNTIME_IMAGE=$RUNTIME_IMAGE" \
+          docker pull "$RUNTIME_IMAGE"
+          base=$(docker image inspect -f '{{index .RepoDigests 0}}' "$RUNTIME_IMAGE")
+          docker build --pull --build-arg "RUNTIME_IMAGE=$base" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.base.name=$RUNTIME_IMAGE" \
+            --label "org.opencontainers.image.base.digest=${base##*@}" \
             -t "$PUSH_IMAGE" .
           docker image ls "$PUSH_IMAGE"
+          echo "Resolved runtime: $base" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify restricted container and persistent device bindings
         run: bash -e .github/scripts/smoke-image.sh
       - name: Export and reload verified Docker image
@@ -153,6 +157,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: honor-push-server-linux-${{ matrix.arch }}
-          path: honor-push-server-linux-*.tar.gz*
+          path: |
+            honor-push-server-linux-*.tar.gz*
+            compose.yaml
           compression-level: 0
           if-no-files-found: error
