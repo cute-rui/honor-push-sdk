@@ -1,0 +1,20 @@
+services:
+  push:
+    image: ${PUSH_IMAGE:-honor-push-server:minimal}
+    environment:
+      HONOR_APP_ID: ${HONOR_APP_ID:?set HONOR_APP_ID}
+      HONOR_CLIENT_ID: ${HONOR_CLIENT_ID:?set HONOR_CLIENT_ID}
+      HONOR_CLIENT_SECRET: ${HONOR_CLIENT_SECRET:?set HONOR_CLIENT_SECRET}
+      PUSH_API_KEY: ${PUSH_API_KEY:?set PUSH_API_KEY}
+    ports:
+      - "127.0.0.1:${PUSH_PORT:-8080}:8080"
+    volumes:
+      - push-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  push-data:

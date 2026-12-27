@@ -107,3 +107,52 @@ jobs:
           grep -Fq "provisionedDeviceCanRotateThenInvalidateItsCredential" "$report"
           grep -Fq 'skipped="0"' "$report"
           ../bin/examples/push revoke contract-device
+
+  container:
+    name: Container / linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+      PUSH_IMAGE: honor-push-server:minimal
+      RUNTIME_IMAGE: ${{ vars.PUSH_RUNTIME_IMAGE || 'cgr.dev/chainguard/static:latest' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build static server and minimal runtime
+        run: |
+          docker build --pull --build-arg "RUNTIME_IMAGE=$RUNTIME_IMAGE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.base.name=$RUNTIME_IMAGE" \
+            -t "$PUSH_IMAGE" .
+          docker image ls "$PUSH_IMAGE"
+      - name: Verify restricted container and persistent device bindings
+        run: bash -e .github/scripts/smoke-image.sh
+      - name: Export and reload verified Docker image
+        run: |
+          archive="honor-push-server-linux-$ARCH.tar.gz"
+          docker save "$PUSH_IMAGE" | gzip -9 > "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+          original=$(docker image inspect -f '{{.Id}}' "$PUSH_IMAGE")
+          docker image rm "$PUSH_IMAGE"
+          docker load -i "$archive"
+          test "$original" = "$(docker image inspect -f '{{.Id}}' "$PUSH_IMAGE")"
+          echo "### $PUSH_IMAGE (linux/$ARCH)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Base image: $RUNTIME_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Archive size: $(du -h "$archive" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$archive.sha256" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: honor-push-server-linux-${{ matrix.arch }}
+          path: honor-push-server-linux-*.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
